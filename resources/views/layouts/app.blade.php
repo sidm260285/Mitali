@@ -305,27 +305,7 @@
                 <div class="collapse navbar-collapse" id="mainNavbar">
                     <ul class="navbar-nav mx-auto main-nav">
                         @if(auth()->user()->isAdmin())
-                            <li class="nav-item">
-                                <a class="nav-link {{ request()->routeIs('admin.executives.*') ? 'active' : '' }}"
-                                   href="{{ route('admin.executives.index') }}">Executive</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {{ request()->routeIs('admin.banks.*') ? 'active' : '' }}"
-                                   href="{{ route('admin.banks.index') }}">Bank</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {{ request()->routeIs('admin.sessions.*') ? 'active' : '' }}"
-                                   href="{{ route('admin.sessions.index') }}">Session</a>
-                            </li>
-                            @include('partials.rfid-card-nav')
-                            <li class="nav-item">
-                                <a class="nav-link {{ request()->routeIs('admin.trainers.*') ? 'active' : '' }}"
-                                   href="{{ route('admin.trainers.index') }}">Trainer</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {{ request()->routeIs('admin.account-heads.*') ? 'active' : '' }}"
-                                   href="{{ route('admin.account-heads.index') }}">Accounts Head</a>
-                            </li>
+                            @include('partials.master-nav')
                             @include('partials.cash-flow-nav')
                             @include('partials.bank-flow-nav')
                             @include('partials.salary-payment-nav')
