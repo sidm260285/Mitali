@@ -75,18 +75,20 @@ jobs:
 
       - name: Upload release
         run: |
-          tar -czf release.tar.gz \
+          set -euo pipefail
+          ARCHIVE="${RUNNER_TEMP}/release.tar.gz"
+          tar -czf "$ARCHIVE" \
             --exclude .git \
             --exclude node_modules \
             --exclude tests \
             --exclude .env \
-            --exclude .env.* \
+            --exclude '.env.*' \
             --exclude storage/logs \
             --exclude storage/framework/cache/data \
             --exclude storage/framework/sessions \
             --exclude storage/framework/views \
             .
-          aws s3 cp release.tar.gz "s3://${DEPLOY_BUCKET}/releases/${GITHUB_SHA}.tar.gz"
+          aws s3 cp "$ARCHIVE" "s3://${DEPLOY_BUCKET}/releases/${GITHUB_SHA}.tar.gz"
 
       - name: Deploy on EC2 and migrate RDS
         run: |
