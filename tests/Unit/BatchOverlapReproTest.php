@@ -4,7 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\SessionBatchValidator;
 use App\Support\TimeHelper;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class BatchOverlapReproTest extends TestCase
 {

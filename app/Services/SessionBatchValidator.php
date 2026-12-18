@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\AttendanceWindow;
 use App\Support\TimeHelper;
 
 class SessionBatchValidator
@@ -47,9 +48,27 @@ class SessionBatchValidator
                 );
             }
 
+            $buffer = (int) ($batch['buffer_time'] ?? 0);
+            $cutoff = AttendanceWindow::cutoffMinutes();
+            $duration = AttendanceWindow::durationMinutes($start, $end);
+
+            if ($duration < $cutoff) {
+                return sprintf(
+                    'Batch row %d (%s): batch duration must be at least %d minutes.',
+                    $row,
+                    $label,
+                    $cutoff,
+                );
+            }
+
             $normalized[] = [
                 'start' => $startMinutes,
                 'end' => $endMinutes,
+                'start_time' => $start,
+                'end_time' => $end,
+                'buffer' => $buffer,
+                'window_start' => AttendanceWindow::startMinutes($start, $buffer),
+                'window_end' => AttendanceWindow::endMinutes($end),
                 'row' => $row,
                 'label' => $label,
             ];
@@ -68,6 +87,25 @@ class SessionBatchValidator
                     $current['label'],
                     $previous['row'],
                     $previous['label'],
+                );
+            }
+        }
+
+        usort($normalized, fn ($a, $b) => $a['window_start'] <=> $b['window_start']);
+
+        for ($i = 1; $i < count($normalized); $i++) {
+            $previous = $normalized[$i - 1];
+            $current = $normalized[$i];
+
+            if ($current['window_start'] <= $previous['window_end']) {
+                return sprintf(
+                    'Batch row %d (%s) attendance window (%s) overlaps with batch row %d (%s) attendance window (%s).',
+                    $current['row'],
+                    $current['label'],
+                    AttendanceWindow::label($current['start_time'], $current['end_time'], $current['buffer']),
+                    $previous['row'],
+                    $previous['label'],
+                    AttendanceWindow::label($previous['start_time'], $previous['end_time'], $previous['buffer']),
                 );
             }
         }

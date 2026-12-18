@@ -65,7 +65,23 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    'timezone' => 'Asia/Kolkata',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Attendance
+    |--------------------------------------------------------------------------
+    |
+    | Slot cutoff is subtracted from each batch end time. Wait times control
+    | how long the Attendance page ignores the next card tap after a result.
+    |
+    */
+
+    'attendance' => [
+        'end_cutoff_minutes' => 10,
+        'fail_wait_seconds' => 5,
+        'success_wait_seconds' => 2,
+    ],
 
     /*
     |--------------------------------------------------------------------------
