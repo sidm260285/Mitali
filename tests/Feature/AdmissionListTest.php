@@ -7,6 +7,7 @@ use App\Models\Admission;
 use App\Models\AdmissionSlot;
 use App\Models\CashTransaction;
 use App\Models\FeeBreakdown;
+use App\Models\RfidCard;
 use App\Models\Session;
 use App\Models\SessionAge;
 use App\Models\SessionBatch;
@@ -57,6 +58,7 @@ class AdmissionListTest extends TestCase
         ]);
 
         $this->admission = Admission::create($this->admissionAttributes());
+        $this->attachCard($this->admission, 'RFID-TEST-001');
 
         AdmissionSlot::create([
             'admission_id' => $this->admission->id,
@@ -79,7 +81,11 @@ class AdmissionListTest extends TestCase
             ->get(route('admin.admission.list', ['session_id' => $this->session->id]))
             ->assertOk()
             ->assertSee('Test Member')
-            ->assertSee('Admission List');
+            ->assertSee('Admission List')
+            ->assertSee('Manage card')
+            ->assertSee('>RFID Card</a>', false)
+            ->assertDontSee('>RFID Cards</a>', false)
+            ->assertSeeInOrder(['>Session</a>', '>RFID Card</a>', '>Trainer</a>'], false);
     }
 
     public function test_executive_can_view_admission_list(): void
@@ -87,7 +93,10 @@ class AdmissionListTest extends TestCase
         $this->actingAs($this->executive)
             ->get(route('executive.admission.list', ['session_id' => $this->session->id]))
             ->assertOk()
-            ->assertSee('Test Member');
+            ->assertSee('Test Member')
+            ->assertSee('Manage card')
+            ->assertSee('>RFID Card</a>', false)
+            ->assertSeeInOrder(['Admission', '>RFID Card</a>'], false);
     }
 
     public function test_list_defaults_to_current_session(): void
@@ -244,38 +253,30 @@ class AdmissionListTest extends TestCase
         $this->assertSame('Test Member', $this->admission->fresh()->full_name);
     }
 
-    public function test_rfid_can_be_updated(): void
+    public function test_edit_does_not_change_the_assigned_card(): void
     {
-        $payload = $this->editPayload(['rfid_code' => 'NEW-RFID-002']);
+        $cardId = $this->admission->rfid_card_id;
+        $payload = $this->editPayload([
+            'rfid_code' => 'NEW-RFID-002',
+            'rfid_card_id' => 999999,
+        ]);
 
         $this->actingAs($this->admin)
             ->put(route('admin.admission.update', $this->admission), $payload)
             ->assertRedirect();
 
-        $this->assertSame('NEW-RFID-002', $this->admission->fresh()->rfid_code);
+        $this->assertSame($cardId, $this->admission->fresh()->rfid_card_id);
+        $this->assertSame('RFID-TEST-001', $this->admission->fresh()->rfidCard->card_number);
     }
 
-    public function test_rfid_uniqueness_enforced_on_update(): void
+    public function test_edit_page_shows_the_card_as_readonly(): void
     {
-        Admission::create($this->admissionAttributes([
-            'full_name' => 'Other Member',
-            'gender' => 'female',
-            'date_of_birth' => now()->subYears(10)->toDateString(),
-            'mobile_no' => '9999999999',
-            'guardian_name' => 'Other Guardian',
-            'relation' => 'mother',
-            'emergency_contact_no' => '9999999998',
-            'address' => '456 Other Street',
-            'police_station' => 'Other PS',
-            'pin_code' => '700002',
-            'rfid_code' => 'RFID-TAKEN',
-        ]));
-
-        $payload = $this->editPayload(['rfid_code' => 'RFID-TAKEN']);
-
         $this->actingAs($this->admin)
-            ->put(route('admin.admission.update', $this->admission), $payload)
-            ->assertSessionHasErrors('rfid_code');
+            ->get(route('admin.admission.edit', $this->admission))
+            ->assertOk()
+            ->assertSee('RFID-TEST-001')
+            ->assertDontSee('name="rfid_code"', false)
+            ->assertDontSee('name="rfid_card_id"', false);
     }
 
     public function test_membership_cannot_be_changed_and_slot_count_stays_fixed(): void
@@ -425,7 +426,6 @@ class AdmissionListTest extends TestCase
         $admission = Admission::create($this->admissionAttributes([
             'session_membership_id' => $wildcard->id,
             'full_name' => 'Wildcard Member',
-            'rfid_code' => 'RFID-WILD',
             'is_wildcard' => true,
             'mobile_no' => '9876543210',
         ]));
@@ -435,7 +435,6 @@ class AdmissionListTest extends TestCase
         $this->actingAs($this->admin)
             ->put(route('admin.admission.update', $admission), $this->editPayload([
                 'full_name' => 'Wildcard Member',
-                'rfid_code' => 'RFID-WILD',
                 'mobile_no' => '9123456780',
                 'batch_ids' => [$this->batch->id],
             ]))
@@ -489,6 +488,48 @@ class AdmissionListTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_list_row_is_light_red_when_card_is_missing_or_documents_are_incomplete(): void
+    {
+        $this->admission->update(['is_document_complete' => true]);
+
+        $rowAlert = 'class="admission-row-alert" data-admission-id="'.$this->admission->id.'"';
+        $rowNormal = 'class="" data-admission-id="'.$this->admission->id.'"';
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.admission.list', ['session_id' => $this->session->id]))
+            ->assertOk()
+            ->assertSee($rowNormal, false)
+            ->assertDontSee($rowAlert, false);
+
+        $this->admission->update(['is_document_complete' => false]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.admission.list', ['session_id' => $this->session->id]))
+            ->assertOk()
+            ->assertSee($rowAlert, false);
+
+        $this->admission->rfidCard->update([
+            'status' => 'free',
+            'admission_id' => null,
+        ]);
+        $this->admission->update([
+            'rfid_card_id' => null,
+            'is_document_complete' => true,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.admission.list', ['session_id' => $this->session->id]))
+            ->assertOk()
+            ->assertSee($rowAlert, false);
+
+        $this->admission->update(['status' => 'blocked', 'is_document_complete' => false]);
+
+        $this->actingAs($this->executive)
+            ->get(route('executive.admission.list', ['session_id' => $this->session->id]))
+            ->assertOk()
+            ->assertSee($rowAlert, false);
+    }
+
     public function test_contact_numbers_must_be_10_digits_on_update(): void
     {
         $payload = $this->editPayload([
@@ -520,7 +561,6 @@ class AdmissionListTest extends TestCase
             'address' => '123 Test Street',
             'police_station' => 'Test PS',
             'pin_code' => '700001',
-            'rfid_code' => 'RFID-TEST-001',
             'is_wildcard' => false,
             'amount' => 3600,
             'payment_mode' => 'cash',
@@ -544,9 +584,21 @@ class AdmissionListTest extends TestCase
             'address' => $this->admission->address,
             'police_station' => $this->admission->police_station,
             'pin_code' => $this->admission->pin_code,
-            'rfid_code' => $this->admission->rfid_code,
             'session_membership_id' => $this->admission->session_membership_id,
             'batch_ids' => [$this->batch->id],
         ], $overrides);
+    }
+
+    private function attachCard(Admission $admission, string $cardNumber): RfidCard
+    {
+        $card = RfidCard::query()->create([
+            'card_number' => $cardNumber,
+            'status' => RfidCard::STATUS_IN_USE,
+            'admission_id' => $admission->id,
+        ]);
+
+        $admission->update(['rfid_card_id' => $card->id]);
+
+        return $card;
     }
 }

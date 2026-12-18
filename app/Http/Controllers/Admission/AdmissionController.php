@@ -41,7 +41,7 @@ class AdmissionController extends Controller
         $admissions = collect();
         if ($selectedSessionId) {
             $query = Admission::where('session_id', $selectedSessionId)
-                ->with(['membership', 'slots.batch'])
+                ->with(['membership', 'slots.batch', 'rfidCard', 'session'])
                 ->orderByDesc('created_at');
 
             if ($request->filled('search')) {
@@ -49,7 +49,9 @@ class AdmissionController extends Controller
                 $query->where(function ($q) use ($search) {
                     $q->where('full_name', 'like', "%{$search}%")
                         ->orWhere('mobile_no', 'like', "%{$search}%")
-                        ->orWhere('rfid_code', 'like', "%{$search}%");
+                        ->orWhereHas('rfidCard', function ($card) use ($search) {
+                            $card->where('card_number', 'like', "%{$search}%");
+                        });
                 });
             }
 
@@ -73,14 +75,14 @@ class AdmissionController extends Controller
 
     public function show(Admission $admission): View
     {
-        $admission->load(['session', 'membership', 'sessionAge', 'slots.batch', 'documents', 'cashTransaction.user', 'admittedByUser', 'feeBreakdown']);
+        $admission->load(['session', 'membership', 'sessionAge', 'slots.batch', 'documents', 'cashTransaction.user', 'admittedByUser', 'feeBreakdown', 'rfidCard']);
 
         return view('admission.show', compact('admission'));
     }
 
     public function edit(Admission $admission): View
     {
-        $admission->load(['session', 'membership', 'sessionAge', 'slots.batch', 'cashTransaction.user', 'feeBreakdown']);
+        $admission->load(['session', 'membership', 'sessionAge', 'slots.batch', 'cashTransaction.user', 'feeBreakdown', 'rfidCard']);
         $session = $admission->session;
         $session->load(['batches', 'memberships']);
 
@@ -108,7 +110,6 @@ class AdmissionController extends Controller
             'address' => ['required', 'string', 'max:1000'],
             'police_station' => ['required', 'string', 'max:255'],
             'pin_code' => ['required', 'string', 'max:10'],
-            'rfid_code' => ['required', 'string', 'max:100', Rule::unique('admissions')->where('session_id', $admission->session_id)->ignore($admission->id)],
             'batch_ids' => ['nullable', 'array'],
             'batch_ids.*' => ['integer'],
         ];
@@ -133,7 +134,6 @@ class AdmissionController extends Controller
                 'address' => $validated['address'],
                 'police_station' => $validated['police_station'],
                 'pin_code' => $validated['pin_code'],
-                'rfid_code' => $validated['rfid_code'],
             ];
 
             if ($isAdmin) {
@@ -227,6 +227,7 @@ class AdmissionController extends Controller
                 $membershipId,
                 (string) $dob,
                 $request->boolean('is_extended_membership'),
+                $request->boolean('including_form'),
             );
         } catch (ModelNotFoundException) {
             return response()->json(['amount' => 0]);

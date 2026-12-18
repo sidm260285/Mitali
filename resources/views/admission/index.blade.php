@@ -68,7 +68,7 @@
             </thead>
             <tbody>
                 @foreach($admissions as $index => $admission)
-                    <tr>
+                    <tr class="{{ $admission->listRowClass() }}" data-admission-id="{{ $admission->id }}">
                         <td>{{ $admissions->firstItem() + $index }}</td>
                         <td>{{ $admission->full_name }}</td>
                         <td>{{ $admission->membership->card_name ?? '—' }}</td>
@@ -110,6 +110,16 @@
                                 <a href="{{ route($prefix . '.admission.edit', $admission) }}" class="btn btn-action btn-action-neutral" title="Edit">
                                     <i class="bi bi-pencil"></i>
                                 </a>
+                                <button type="button" class="btn btn-action btn-action-neutral manage-card"
+                                        title="Manage card"
+                                        data-admission-id="{{ $admission->id }}"
+                                        data-member-name="{{ $admission->full_name }}"
+                                        data-card-number="{{ $admission->rfidCard?->card_number }}"
+                                        data-can-assign="{{ in_array($admission->session?->status, ['current', 'upcoming'], true) ? '1' : '0' }}"
+                                        data-release-url="{{ route($prefix . '.admission.card.release', $admission) }}"
+                                        data-assign-url="{{ route($prefix . '.admission.card.assign', $admission) }}">
+                                    <i class="bi bi-credit-card"></i>
+                                </button>
                                 <button type="button" class="btn btn-action btn-action-neutral" disabled title="Show Attendance (Coming soon)">
                                     <i class="bi bi-calendar-check"></i>
                                 </button>
@@ -149,4 +159,138 @@
 @else
     <div class="alert alert-info">No admissions found for this session.</div>
 @endif
+
+<div class="modal fade" id="manageCardModal" tabindex="-1" aria-labelledby="manageCardTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="manageCardTitle">Manage card</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2" id="manageCardMember"></p>
+                <div id="manageCardRelease">
+                    <p class="mb-3">Card <code id="manageCardNumber"></code> is assigned. What happened to it?</p>
+                    <form method="POST" id="manageCardReleaseForm">
+                        @csrf
+                        <div class="d-flex gap-2">
+                            <button type="submit" name="status" value="free" class="btn btn-form btn-form-primary">Return</button>
+                            <button type="submit" name="status" value="lost_or_damaged" class="btn btn-outline-danger">Lost or damaged</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="manageCardAssign" class="d-none">
+                    <p class="mb-2">Tap a free card.</p>
+                    <form method="POST" id="manageCardAssignForm">
+                        @csrf
+                        <input type="hidden" name="card_number" id="manageCardAssignNumber">
+                        <input type="text" id="manageCardCapture" class="form-control" autocomplete="off" placeholder="Waiting for a card">
+                    </form>
+                    <div id="manageCardError" class="text-danger small mt-2"></div>
+                </div>
+                <div id="manageCardBlocked" class="d-none">
+                    <p class="mb-0">A card can be assigned only for a current or upcoming session.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('manageCardModal');
+    if (! modalEl || ! window.bootstrap) {
+        return;
+    }
+
+    const modal = new bootstrap.Modal(modalEl);
+    const memberEl = document.getElementById('manageCardMember');
+    const numberEl = document.getElementById('manageCardNumber');
+    const releaseBox = document.getElementById('manageCardRelease');
+    const assignBox = document.getElementById('manageCardAssign');
+    const blockedBox = document.getElementById('manageCardBlocked');
+    const releaseForm = document.getElementById('manageCardReleaseForm');
+    const assignForm = document.getElementById('manageCardAssignForm');
+    const assignNumber = document.getElementById('manageCardAssignNumber');
+    const capture = document.getElementById('manageCardCapture');
+    const errorEl = document.getElementById('manageCardError');
+    const lookupUrl = @json(route((auth()->user()->isAdmin() ? 'admin' : 'executive') . '.admission.rfid-lookup'));
+    let assigning = false;
+
+    document.querySelectorAll('.manage-card').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const cardNumber = button.dataset.cardNumber || '';
+            const canAssign = button.dataset.canAssign === '1';
+
+            memberEl.textContent = button.dataset.memberName;
+            errorEl.textContent = '';
+            capture.value = '';
+            assignNumber.value = '';
+            assigning = false;
+
+            releaseBox.classList.add('d-none');
+            assignBox.classList.add('d-none');
+            blockedBox.classList.add('d-none');
+
+            if (cardNumber !== '') {
+                numberEl.textContent = cardNumber;
+                releaseForm.action = button.dataset.releaseUrl;
+                releaseBox.classList.remove('d-none');
+            } else if (canAssign) {
+                assignForm.action = button.dataset.assignUrl;
+                assignBox.classList.remove('d-none');
+                assigning = true;
+            } else {
+                blockedBox.classList.remove('d-none');
+            }
+
+            modal.show();
+        });
+    });
+
+    modalEl.addEventListener('shown.bs.modal', function () {
+        if (assigning) {
+            capture.focus();
+        }
+    });
+
+    capture.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter') {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        const number = capture.value.trim();
+        capture.value = '';
+
+        if (number === '') {
+            errorEl.textContent = 'Tap a card.';
+            return;
+        }
+
+        fetch(lookupUrl + '?card_number=' + encodeURIComponent(number), {
+            headers: { 'Accept': 'application/json' },
+        })
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+                if (data.error) {
+                    errorEl.textContent = data.error;
+                    capture.focus();
+                    return;
+                }
+
+                assignNumber.value = data.card_number;
+                assignForm.submit();
+            })
+            .catch(function () {
+                errorEl.textContent = 'Could not check this card. Try again.';
+                capture.focus();
+            });
+    });
+});
+</script>
+@endpush

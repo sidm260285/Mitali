@@ -30,6 +30,9 @@ class AdminSessionTest extends TestCase
             ->get(route('admin.sessions.index', ['tab' => 'current']))
             ->assertOk()
             ->assertSee('Session Master')
+            ->assertSee('>Session</a>', false)
+            ->assertDontSee('>Session Master</a>', false)
+            ->assertSeeInOrder(['>Session</a>', '>RFID Card</a>', '>Trainer</a>'], false)
             ->assertSee('Current Session')
             ->assertSee('Upcoming (1)')
             ->assertSee('Current (1)');

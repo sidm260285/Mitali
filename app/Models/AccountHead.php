@@ -43,6 +43,8 @@ class AccountHead extends Model
 
     public const SYSTEM_ADMISSION = 'admission';
 
+    public const SYSTEM_FORM_SELL = 'Form sell';
+
     public const SYSTEM_REFUND = 'refund';
 
     public const SYSTEM_SALARY_TO_TRAINER = 'salary to trainer';
@@ -107,6 +109,7 @@ class AccountHead extends Model
             self::SYSTEM_WITHDRAWN_FROM_BANK,
             self::SYSTEM_BANK_TO_BANK,
             self::SYSTEM_ADMISSION,
+            self::SYSTEM_FORM_SELL,
             self::SYSTEM_REFUND,
             self::SYSTEM_SALARY_TO_TRAINER,
             self::SYSTEM_SALARY_TO_EXECUTIVE,

@@ -55,7 +55,7 @@
                     <tr><th class="text-muted">Session End Date</th><td>{{ $admission->session_end_date?->format('d M Y') ?? '—' }}</td></tr>
                     <tr><th class="text-muted">Extended Session</th><td>{{ $admission->is_extended_membership ? 'Yes' : 'No' }}</td></tr>
                     <tr><th class="text-muted">Membership Card</th><td>{{ $admission->membership->card_name ?? '—' }}</td></tr>
-                    <tr><th class="text-muted">RFID Code</th><td><code>{{ $admission->rfid_code }}</code></td></tr>
+                    <tr><th class="text-muted">RFID Card</th><td><code>{{ $admission->rfidCard?->card_number ?: '—' }}</code></td></tr>
                     <tr>
                         <th class="text-muted">Allowed Slots</th>
                         <td>
