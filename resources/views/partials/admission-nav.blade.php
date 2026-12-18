@@ -1,6 +1,8 @@
 @php
     $isAdmin = auth()->user()->isAdmin();
-    $admissionActive = request()->routeIs($isAdmin ? 'admin.admission.*' : 'executive.admission.*');
+    $prefix = $isAdmin ? 'admin' : 'executive';
+    $rfidCardActive = request()->routeIs($prefix.'.admission.rfid-cards.*');
+    $admissionActive = request()->routeIs($prefix.'.admission.*') && ! $rfidCardActive;
 @endphp
 
 <li class="nav-item dropdown">
@@ -10,16 +12,20 @@
     </a>
     <ul class="dropdown-menu shadow">
         <li>
-            <a class="dropdown-item {{ request()->routeIs($isAdmin ? 'admin.admission.current' : 'executive.admission.current') ? 'active' : '' }}"
-               href="{{ route($isAdmin ? 'admin.admission.current' : 'executive.admission.current') }}">Current Session</a>
+            <a class="dropdown-item {{ request()->routeIs($prefix.'.admission.form-sell') ? 'active' : '' }}"
+               href="{{ route($prefix.'.admission.form-sell') }}">Form sell</a>
         </li>
         <li>
-            <a class="dropdown-item {{ request()->routeIs($isAdmin ? 'admin.admission.upcoming' : 'executive.admission.upcoming') ? 'active' : '' }}"
-               href="{{ route($isAdmin ? 'admin.admission.upcoming' : 'executive.admission.upcoming') }}">Upcoming Session</a>
+            <a class="dropdown-item {{ request()->routeIs($prefix.'.admission.current') ? 'active' : '' }}"
+               href="{{ route($prefix.'.admission.current') }}">Current Session</a>
         </li>
         <li>
-            <a class="dropdown-item {{ request()->routeIs($isAdmin ? 'admin.admission.list' : 'executive.admission.list') ? 'active' : '' }}"
-               href="{{ route($isAdmin ? 'admin.admission.list' : 'executive.admission.list') }}">List of Admission</a>
+            <a class="dropdown-item {{ request()->routeIs($prefix.'.admission.upcoming') ? 'active' : '' }}"
+               href="{{ route($prefix.'.admission.upcoming') }}">Upcoming Session</a>
+        </li>
+        <li>
+            <a class="dropdown-item {{ request()->routeIs($prefix.'.admission.list') ? 'active' : '' }}"
+               href="{{ route($prefix.'.admission.list') }}">List of Admission</a>
         </li>
     </ul>
 </li>

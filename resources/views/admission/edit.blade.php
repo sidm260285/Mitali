@@ -128,10 +128,8 @@
         <div class="card-body">
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label for="rfid_code" class="form-label">RFID Code <span class="text-danger">*</span></label>
-                    <input type="text" name="rfid_code" id="rfid_code" class="form-control @error('rfid_code') is-invalid @enderror"
-                           value="{{ old('rfid_code', $admission->rfid_code) }}" required>
-                    @error('rfid_code')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <label class="form-label">RFID Card</label>
+                    <input type="text" class="form-control" value="{{ $admission->rfidCard?->card_number ?: 'No card' }}" readonly>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Membership Card</label>

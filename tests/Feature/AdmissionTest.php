@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\AccountHead;
 use App\Models\Admission;
 use App\Models\AdmissionSlot;
 use App\Models\CashTransaction;
+use App\Models\RfidCard;
 use App\Models\Session;
 use App\Models\SessionAge;
 use App\Models\SessionBatch;
@@ -29,6 +31,8 @@ class AdmissionTest extends TestCase
     private SessionBatch $batch;
 
     private SessionMembership $membership;
+
+    private int $cardSeq = 0;
 
     protected function setUp(): void
     {
@@ -70,7 +74,13 @@ class AdmissionTest extends TestCase
             ->assertSee('Session Start Date')
             ->assertSee('Session End Date')
             ->assertSee('Extended Session')
-            ->assertSee('id="feeBreakdown"', false);
+            ->assertSee('id="feeBreakdown"', false)
+            ->assertSee('Including form')
+            ->assertSee('name="including_form"', false)
+            ->assertSee('RFID Card')
+            ->assertSee('Tap a card')
+            ->assertSee('name="rfid_card_id"', false)
+            ->assertDontSee('name="rfid_code"', false);
     }
 
     public function test_executive_can_view_current_admission_form(): void
@@ -78,7 +88,8 @@ class AdmissionTest extends TestCase
         $this->actingAs($this->executive)
             ->get(route('executive.admission.current'))
             ->assertOk()
-            ->assertSee('New Admission');
+            ->assertSee('New Admission')
+            ->assertSee('Including form');
     }
 
     public function test_admin_can_view_upcoming_admission_form(): void
@@ -99,12 +110,12 @@ class AdmissionTest extends TestCase
         $this->assertDatabaseHas('admissions', [
             'session_id' => $this->session->id,
             'full_name' => 'John Doe',
-            'rfid_code' => 'RFID001',
+            'rfid_card_id' => $payload['rfid_card_id'],
             'payment_mode' => 'cash',
-            'amount' => 3600.00,
+            'amount' => 3500.00,
         ]);
 
-        $admission = Admission::where('rfid_code', 'RFID001')->first();
+        $admission = Admission::query()->latest('id')->first();
         $this->assertNotNull($admission);
         $this->assertNotNull($admission->cash_transaction_id);
         $this->assertFalse($admission->is_wildcard);
@@ -127,13 +138,16 @@ class AdmissionTest extends TestCase
         $this->actingAs($this->admin)
             ->post(route('admin.admission.store'), $payload);
 
-        $admission = Admission::where('rfid_code', 'RFID001')->first();
+        $admission = Admission::query()->latest('id')->first();
         $transaction = CashTransaction::find($admission->cash_transaction_id);
 
         $this->assertNotNull($transaction);
         $this->assertSame(CashTransaction::TYPE_CREDIT, $transaction->type);
         $this->assertSame(CashTransaction::MODE_CASH, $transaction->mode);
-        $this->assertSame('3600.00', $transaction->amount);
+        $this->assertSame('3500.00', $transaction->amount);
+        $this->assertSame(AccountHead::findSystem(AccountHead::SYSTEM_ADMISSION)->id, $transaction->account_head_id);
+        $this->assertSame('Admission: John Doe', $transaction->narration);
+        $this->assertSame(1, CashTransaction::query()->count());
         $this->assertSame($this->admin->id, $transaction->user_id);
     }
 
@@ -160,7 +174,7 @@ class AdmissionTest extends TestCase
             ->post(route('admin.admission.store'), $payload)
             ->assertRedirect();
 
-        $admission = Admission::where('rfid_code', 'RFID001')->first();
+        $admission = Admission::query()->latest('id')->first();
         $transaction = CashTransaction::find($admission->cash_transaction_id);
 
         $this->assertSame($bank->id, $transaction->user_id);
@@ -168,7 +182,7 @@ class AdmissionTest extends TestCase
         $this->assertSame('TXN-12345', $transaction->transaction_id);
     }
 
-    public function test_rfid_must_be_unique_per_session(): void
+    public function test_rfid_card_cannot_be_assigned_twice(): void
     {
         $payload = $this->validPayload();
 
@@ -176,11 +190,14 @@ class AdmissionTest extends TestCase
             ->post(route('admin.admission.store'), $payload)
             ->assertRedirect();
 
-        $payload2 = $this->validPayload(['rfid_code' => 'RFID001', 'full_name' => 'Jane Doe']);
+        $payload2 = $this->validPayload([
+            'rfid_card_id' => $payload['rfid_card_id'],
+            'full_name' => 'Jane Doe',
+        ]);
 
         $this->actingAs($this->admin)
             ->post(route('admin.admission.store'), $payload2)
-            ->assertSessionHasErrors('rfid_code');
+            ->assertSessionHasErrors('rfid_card_id');
     }
 
     public function test_wildcard_membership_selects_all_batches(): void
@@ -207,10 +224,10 @@ class AdmissionTest extends TestCase
             ->post(route('admin.admission.store'), $payload)
             ->assertRedirect();
 
-        $admission = Admission::where('rfid_code', 'RFID001')->first();
+        $admission = Admission::query()->latest('id')->first();
         $this->assertTrue($admission->is_wildcard);
         $this->assertSame(2, AdmissionSlot::where('admission_id', $admission->id)->count());
-        $this->assertSame('4100.00', $admission->amount);
+        $this->assertSame('4000.00', $admission->amount);
     }
 
     public function test_wildcard_admission_is_accepted_when_a_batch_is_full(): void
@@ -233,11 +250,10 @@ class AdmissionTest extends TestCase
             ->post(route('admin.admission.store'), $this->validPayload([
                 'session_membership_id' => $wildcardMembership->id,
                 'batch_ids' => [],
-                'rfid_code' => 'RFID-WILD-FULL',
             ]))
             ->assertRedirect();
 
-        $admission = Admission::where('rfid_code', 'RFID-WILD-FULL')->first();
+        $admission = Admission::query()->latest('id')->first();
         $this->assertNotNull($admission);
         $this->assertTrue($admission->is_wildcard);
         $this->assertEqualsCanonicalizing(
@@ -273,7 +289,7 @@ class AdmissionTest extends TestCase
             ->assertOk()
             ->assertSee('Physically Disabled?');
 
-        $missing = $this->validPayload(['rfid_code' => 'RFID-NO-ANSWER']);
+        $missing = $this->validPayload();
         unset($missing['physically_disabled']);
 
         $this->actingAs($this->admin)
@@ -283,30 +299,27 @@ class AdmissionTest extends TestCase
         $this->actingAs($this->admin)
             ->post(route('admin.admission.store'), $this->validPayload([
                 'physically_disabled' => 'maybe',
-                'rfid_code' => 'RFID-BAD-ANSWER',
             ]))
             ->assertSessionHasErrors('physically_disabled');
 
         $this->actingAs($this->admin)
             ->post(route('admin.admission.store'), $this->validPayload([
                 'physically_disabled' => '1',
-                'rfid_code' => 'RFID-DISABLED',
             ]))
             ->assertRedirect();
 
         $this->assertTrue(
-            Admission::where('rfid_code', 'RFID-DISABLED')->first()->physically_disabled
+            Admission::query()->latest('id')->first()->physically_disabled
         );
 
         $this->actingAs($this->executive)
             ->post(route('executive.admission.store'), $this->validPayload([
                 'physically_disabled' => '0',
-                'rfid_code' => 'RFID-NOT-DISABLED',
             ]))
             ->assertRedirect();
 
         $this->assertFalse(
-            Admission::where('rfid_code', 'RFID-NOT-DISABLED')->first()->physically_disabled
+            Admission::query()->latest('id')->first()->physically_disabled
         );
     }
 
@@ -337,7 +350,6 @@ class AdmissionTest extends TestCase
         foreach ($tooYoung as $label => $dateOfBirth) {
             $payload = $this->validPayload([
                 'date_of_birth' => $dateOfBirth,
-                'rfid_code' => 'RFID-YOUNG-'.$label,
             ]);
 
             $this->actingAs($this->admin)
@@ -353,7 +365,6 @@ class AdmissionTest extends TestCase
 
         $payload = $this->validPayload([
             'date_of_birth' => now()->subYear()->toDateString(),
-            'rfid_code' => 'RFID-ONE-YEAR',
         ]);
 
         $this->actingAs($this->admin)
@@ -361,7 +372,7 @@ class AdmissionTest extends TestCase
             ->assertRedirect();
 
         $this->assertDatabaseHas('admissions', [
-            'rfid_code' => 'RFID-ONE-YEAR',
+            'rfid_card_id' => $payload['rfid_card_id'],
             'date_of_birth' => now()->subYear()->toDateString(),
         ]);
     }
@@ -401,29 +412,37 @@ class AdmissionTest extends TestCase
 
     public function test_executive_can_submit_admission(): void
     {
-        $payload = $this->validPayload(['rfid_code' => 'RFID-EXEC']);
+        $payload = $this->validPayload();
 
         $this->actingAs($this->executive)
             ->post(route('executive.admission.store'), $payload)
             ->assertRedirect();
 
         $this->assertDatabaseHas('admissions', [
-            'rfid_code' => 'RFID-EXEC',
+            'rfid_card_id' => $payload['rfid_card_id'],
             'admitted_by' => $this->executive->id,
         ]);
     }
 
-    public function test_amount_calculation_includes_form_fee(): void
+    public function test_amount_excludes_form_fee_unless_including_form_is_checked(): void
     {
-        $payload = $this->validPayload();
-
         $this->actingAs($this->admin)
-            ->post(route('admin.admission.store'), $payload)
+            ->post(route('admin.admission.store'), $this->validPayload())
             ->assertRedirect();
 
-        $admission = Admission::where('rfid_code', 'RFID001')->first();
-        $expected = 500 + 3000 + 100;
-        $this->assertSame(number_format($expected, 2, '.', ''), $admission->amount);
+        $admission = Admission::query()->latest('id')->first();
+        $this->assertSame('3500.00', $admission->amount);
+        $this->assertSame('0.00', $admission->feeBreakdown->form_fee);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.admission.store'), $this->validPayload([
+                'including_form' => '1',
+            ]))
+            ->assertRedirect();
+
+        $withForm = Admission::query()->latest('id')->first();
+        $this->assertSame('3600.00', $withForm->amount);
+        $this->assertSame('100.00', $withForm->feeBreakdown->form_fee);
     }
 
     public function test_wrong_slot_count_is_rejected(): void
@@ -453,20 +472,20 @@ class AdmissionTest extends TestCase
             ]))
             ->assertRedirect();
 
-        $admission = Admission::where('rfid_code', 'RFID001')->first();
+        $admission = Admission::query()->latest('id')->first();
         $breakdown = $admission->feeBreakdown;
 
         $this->assertSame('2026-01-15', $admission->session_start_date->toDateString());
         $this->assertSame('2026-06-15', $admission->session_end_date->toDateString());
         $this->assertFalse($admission->is_extended_membership);
-        $this->assertSame('3600.00', $admission->amount);
+        $this->assertSame('3500.00', $admission->amount);
         $this->assertSame('500.00', $breakdown->membership_amount);
         $this->assertSame('3000.00', $breakdown->age_fee);
-        $this->assertSame('100.00', $breakdown->form_fee);
+        $this->assertSame('0.00', $breakdown->form_fee);
         $this->assertSame('0.00', $breakdown->extended_fee);
         $this->assertSame($this->session->id, $breakdown->session_id);
-        $this->assertSame(3600.0, (float) $breakdown->membership_amount + (float) $breakdown->age_fee + (float) $breakdown->form_fee + (float) $breakdown->extended_fee);
-        $this->assertSame('3600.00', CashTransaction::find($admission->cash_transaction_id)->amount);
+        $this->assertSame(3500.0, (float) $breakdown->membership_amount + (float) $breakdown->age_fee + (float) $breakdown->form_fee + (float) $breakdown->extended_fee);
+        $this->assertSame('3500.00', CashTransaction::find($admission->cash_transaction_id)->amount);
     }
 
     public function test_extended_membership_uses_extended_date_and_extended_fee_only(): void
@@ -501,20 +520,21 @@ class AdmissionTest extends TestCase
             ]))
             ->assertRedirect();
 
-        $admission = Admission::where('rfid_code', 'RFID001')->first();
+        $admission = Admission::query()->latest('id')->first();
 
         $this->assertTrue($admission->is_extended_membership);
         $this->assertSame('2026-01-15', $admission->session_start_date->toDateString());
         $this->assertSame('2026-09-15', $admission->session_end_date->toDateString());
-        $this->assertSame('3000.00', $admission->amount);
+        $this->assertSame('2900.00', $admission->amount);
         $this->assertSame($this->age->id, $admission->session_age_id);
         $this->assertSame('400.00', $admission->feeBreakdown->extended_fee);
         $this->assertSame('2000.00', $admission->feeBreakdown->age_fee);
-        $this->assertSame('3000.00', $admission->cashTransaction->amount);
+        $this->assertSame('0.00', $admission->feeBreakdown->form_fee);
+        $this->assertSame('2900.00', $admission->cashTransaction->amount);
         $this->assertSame($bank->id, $admission->cashTransaction->user_id);
 
         $this->session->update(['form_fee' => 999]);
-        $this->assertSame('100.00', $admission->feeBreakdown->fresh()->form_fee);
+        $this->assertSame('0.00', $admission->feeBreakdown->fresh()->form_fee);
 
         $this->actingAs($this->admin)
             ->get(route('admin.admission.show', $admission))
@@ -551,7 +571,6 @@ class AdmissionTest extends TestCase
         $this->actingAs($this->admin)
             ->post(route('admin.admission.store'), $this->validPayload([
                 'is_extended_membership' => 'maybe',
-                'rfid_code' => 'RFID-MAYBE',
             ]))
             ->assertSessionHasErrors('is_extended_membership');
     }
@@ -602,17 +621,26 @@ class AdmissionTest extends TestCase
         $this->actingAs($this->admin)
             ->getJson(route('admin.admission.calculate-fee', $query + ['is_extended_membership' => 0]))
             ->assertOk()
-            ->assertJsonPath('amount', 3600)
+            ->assertJsonPath('amount', 3500)
             ->assertJsonPath('extended_fee', 0)
             ->assertJsonPath('is_extended', false)
-            ->assertJsonPath('form_fee', 100)
+            ->assertJsonPath('form_fee', 0)
             ->assertJsonPath('age_fee', 3000)
             ->assertJsonPath('membership_amount', 500);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('admin.admission.calculate-fee', $query + [
+                'is_extended_membership' => 0,
+                'including_form' => 1,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('amount', 3600)
+            ->assertJsonPath('form_fee', 100);
 
         $this->actingAs($this->executive)
             ->getJson(route('executive.admission.calculate-fee', $query + ['is_extended_membership' => 1]))
             ->assertOk()
-            ->assertJsonPath('amount', 4100)
+            ->assertJsonPath('amount', 4000)
             ->assertJsonPath('extended_fee', 500)
             ->assertJsonPath('is_extended', true)
             ->assertJsonPath('age_label', '1–150 years');
@@ -626,6 +654,79 @@ class AdmissionTest extends TestCase
             ->assertJsonPath('error', 'No age group found for the member\'s age (15 years).');
     }
 
+    public function test_including_form_splits_the_payment_into_two_unlinked_credits(): void
+    {
+        $bank = User::factory()->bank()->create();
+        $this->session->update(['name' => 'Summer 2026']);
+
+        $this->actingAs($this->executive)
+            ->post(route('executive.admission.store'), $this->validPayload([
+                'including_form' => '1',
+                'payment_mode' => 'bank',
+                'bank_id' => $bank->id,
+                'transaction_id' => 'FORM-1',
+            ]))
+            ->assertRedirect();
+
+        $admission = Admission::query()->latest('id')->first();
+        $rows = CashTransaction::query()->orderBy('id')->get();
+
+        $this->assertCount(2, $rows);
+        $this->assertSame('3600.00', $admission->amount);
+        $this->assertSame('100.00', $admission->feeBreakdown->form_fee);
+        $this->assertSame($rows[1]->id, $admission->cash_transaction_id);
+
+        $this->assertSame(AccountHead::findSystem(AccountHead::SYSTEM_FORM_SELL)->id, $rows[0]->account_head_id);
+        $this->assertSame('100.00', $rows[0]->amount);
+        $this->assertSame('Form sell: John Doe — Summer 2026', $rows[0]->narration);
+        $this->assertSame(AccountHead::findSystem(AccountHead::SYSTEM_ADMISSION)->id, $rows[1]->account_head_id);
+        $this->assertSame('3500.00', $rows[1]->amount);
+        $this->assertSame('Admission: John Doe', $rows[1]->narration);
+
+        foreach ($rows as $row) {
+            $this->assertSame(CashTransaction::TYPE_CREDIT, $row->type);
+            $this->assertSame(CashTransaction::MODE_BANK, $row->mode);
+            $this->assertSame($bank->id, $row->user_id);
+            $this->assertSame('FORM-1', $row->transaction_id);
+            $this->assertSame($this->executive->id, (int) $row->entry_by);
+            $this->assertNull($row->transfer_group_id);
+        }
+
+        $this->assertEquals(3600.0, $bank->freshBalance());
+
+        $this->session->update(['form_fee' => 999]);
+        $this->assertSame('100.00', $admission->feeBreakdown->fresh()->form_fee);
+    }
+
+    public function test_including_form_with_a_zero_form_fee_does_not_add_a_second_row(): void
+    {
+        $this->session->update(['form_fee' => 0]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.admission.store'), $this->validPayload([
+                'including_form' => '1',
+            ]))
+            ->assertRedirect();
+
+        $admission = Admission::query()->latest('id')->first();
+        $this->assertSame('3500.00', $admission->amount);
+        $this->assertSame('0.00', $admission->feeBreakdown->form_fee);
+        $this->assertSame(1, CashTransaction::query()->count());
+        $this->assertSame(AccountHead::findSystem(AccountHead::SYSTEM_ADMISSION)->id, $admission->cashTransaction->account_head_id);
+    }
+
+    public function test_including_form_must_be_boolean(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('admin.admission.store'), $this->validPayload([
+                'including_form' => 'maybe',
+            ]))
+            ->assertSessionHasErrors('including_form');
+
+        $this->assertDatabaseCount('admissions', 0);
+        $this->assertDatabaseCount('cash_transactions', 0);
+    }
+
     public function test_bank_user_cannot_access_admission(): void
     {
         $bank = User::factory()->bank()->create();
@@ -637,6 +738,12 @@ class AdmissionTest extends TestCase
 
     private function validPayload(array $overrides = []): array
     {
+        unset($overrides['rfid_code']);
+
+        if (! array_key_exists('rfid_card_id', $overrides)) {
+            $overrides['rfid_card_id'] = $this->registerFreeCard()->id;
+        }
+
         return array_merge([
             'session_id' => $this->session->id,
             'session_membership_id' => $this->membership->id,
@@ -652,9 +759,18 @@ class AdmissionTest extends TestCase
             'address' => '123 Main Street',
             'police_station' => 'Main PS',
             'pin_code' => '700001',
-            'rfid_code' => 'RFID001',
             'is_extended_membership' => '0',
             'payment_mode' => 'cash',
         ], $overrides);
+    }
+
+    private function registerFreeCard(): RfidCard
+    {
+        $this->cardSeq++;
+
+        return RfidCard::query()->create([
+            'card_number' => 'RFID'.$this->cardSeq,
+            'status' => RfidCard::STATUS_FREE,
+        ]);
     }
 }

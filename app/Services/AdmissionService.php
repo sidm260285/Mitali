@@ -7,6 +7,7 @@ use App\Models\Admission;
 use App\Models\AdmissionSlot;
 use App\Models\CashTransaction;
 use App\Models\FeeBreakdown;
+use App\Models\RfidCard;
 use App\Models\Session;
 use App\Models\SessionAge;
 use App\Models\SessionBatch;
@@ -20,6 +21,10 @@ use Illuminate\Validation\ValidationException;
 
 class AdmissionService
 {
+    public function __construct(
+        private RfidCardService $rfidCards,
+    ) {}
+
     public function create(array $data, User $doer): Admission
     {
         $quote = $this->quote(
@@ -27,6 +32,7 @@ class AdmissionService
             (int) $data['session_membership_id'],
             (string) $data['date_of_birth'],
             Admission::asBoolean($data['is_extended_membership'] ?? false),
+            Admission::asBoolean($data['including_form'] ?? false),
         );
 
         $session = $quote['session'];
@@ -40,7 +46,7 @@ class AdmissionService
         }
 
         return DB::transaction(function () use ($data, $quote, $session, $membership, $sessionAge, $isWildcard, $batchIds, $doer) {
-            $cashTransaction = $this->recordTransaction($data, $quote['amount'], $doer);
+            $cashTransaction = $this->recordAdmissionCharges($data, $quote, $doer);
 
             $admission = Admission::create([
                 'session_id' => $session->id,
@@ -61,7 +67,6 @@ class AdmissionService
                 'address' => $data['address'],
                 'police_station' => $data['police_station'],
                 'pin_code' => $data['pin_code'],
-                'rfid_code' => $data['rfid_code'],
                 'is_wildcard' => $isWildcard,
                 'amount' => $quote['amount'],
                 'payment_mode' => $data['payment_mode'],
@@ -86,6 +91,9 @@ class AdmissionService
 
             $this->incrementCounters($session, $sessionAge, $membership, $batchIds);
 
+            $card = RfidCard::query()->findOrFail($data['rfid_card_id']);
+            $this->rfidCards->assign($card, $admission, $doer);
+
             return $admission;
         });
     }
@@ -107,7 +115,7 @@ class AdmissionService
      *     age_label: string
      * }
      */
-    public function quote(int $sessionId, int $membershipId, string $dateOfBirth, bool $isExtended): array
+    public function quote(int $sessionId, int $membershipId, string $dateOfBirth, bool $isExtended, bool $includeForm): array
     {
         $session = Session::findOrFail($sessionId);
         $membership = SessionMembership::where('session_id', $session->id)->findOrFail($membershipId);
@@ -132,7 +140,7 @@ class AdmissionService
 
         $membershipAmount = round((float) $membership->membership_cost, 2);
         $ageFee = round((float) $sessionAge->fee, 2);
-        $formFee = round((float) $session->form_fee, 2);
+        $formFee = $includeForm ? round((float) $session->form_fee, 2) : 0.0;
         $extendedFee = $isExtended ? round((float) $sessionAge->extended_fee, 2) : 0.0;
 
         return [
@@ -155,9 +163,9 @@ class AdmissionService
     /**
      * @return array<string, mixed>
      */
-    public function quoteSummary(int $sessionId, int $membershipId, string $dateOfBirth, bool $isExtended): array
+    public function quoteSummary(int $sessionId, int $membershipId, string $dateOfBirth, bool $isExtended, bool $includeForm): array
     {
-        $quote = $this->quote($sessionId, $membershipId, $dateOfBirth, $isExtended);
+        $quote = $this->quote($sessionId, $membershipId, $dateOfBirth, $isExtended, $includeForm);
 
         return [
             'amount' => $quote['amount'],
@@ -356,7 +364,7 @@ class AdmissionService
                 ]);
             }
 
-            $this->assertUpgradePayment($data);
+            $this->assertPaymentDetails($data);
 
             if ($plan['membership_changed']) {
                 if ($plan['is_wildcard']) {
@@ -448,11 +456,61 @@ class AdmissionService
         }
     }
 
-    private function recordTransaction(array $data, float $amount, User $doer, ?string $narration = null): CashTransaction
+    public function sellForm(Session $session, string $buyerName, array $payment, User $doer): CashTransaction
     {
-        $head = AccountHead::findSystem(AccountHead::SYSTEM_ADMISSION);
+        $this->assertSessionCanSellForm($session);
+        $this->assertPaymentDetails($payment);
+
+        $buyerName = trim($buyerName);
+
+        if ($buyerName === '') {
+            throw ValidationException::withMessages([
+                'buyer_name' => 'Buyer name is required.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($session, $buyerName, $payment, $doer) {
+            return $this->recordTransaction(
+                $payment,
+                (float) $session->form_fee,
+                $doer,
+                $this->formSellNarration($buyerName, $session->name),
+                AccountHead::SYSTEM_FORM_SELL,
+            );
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $quote
+     */
+    private function recordAdmissionCharges(array $data, array $quote, User $doer): CashTransaction
+    {
+        $student = (string) $data['full_name'];
+
+        if ($quote['form_fee'] > 0) {
+            $this->recordTransaction(
+                $data,
+                (float) $quote['form_fee'],
+                $doer,
+                $this->formSellNarration($student, $quote['session']->name),
+                AccountHead::SYSTEM_FORM_SELL,
+            );
+        }
+
+        return $this->recordTransaction(
+            $data,
+            $this->money((float) $quote['amount'] - (float) $quote['form_fee']),
+            $doer,
+            'Admission: '.$student,
+        );
+    }
+
+    private function recordTransaction(array $data, float $amount, User $doer, ?string $narration = null, string $systemHead = AccountHead::SYSTEM_ADMISSION): CashTransaction
+    {
+        $head = AccountHead::findSystem($systemHead);
         $mode = $data['payment_mode'];
-        $narration = $narration ?? ('Admission: '.$data['full_name']);
+        $narration = $this->limitNarration($narration ?? ('Admission: '.$data['full_name']));
 
         if ($mode === CashTransaction::MODE_BANK) {
             $bank = User::banks()->findOrFail($data['bank_id']);
@@ -598,7 +656,7 @@ class AdmissionService
         return $admittedOn->diff($today)->days > $grace;
     }
 
-    private function assertUpgradePayment(array $data): void
+    private function assertPaymentDetails(array $data): void
     {
         $mode = $data['payment_mode'] ?? null;
 
@@ -718,5 +776,30 @@ class AdmissionService
     private function money(mixed $value): float
     {
         return round((float) $value, 2);
+    }
+
+    private function assertSessionCanSellForm(Session $session): void
+    {
+        if (! in_array($session->status, [Session::STATUS_CURRENT, Session::STATUS_UPCOMING], true)) {
+            throw ValidationException::withMessages([
+                'session_id' => 'A form can only be sold for a current or upcoming session.',
+            ]);
+        }
+
+        if ((int) $session->form_fee <= 0) {
+            throw ValidationException::withMessages([
+                'session_id' => 'This session has no form fee.',
+            ]);
+        }
+    }
+
+    private function formSellNarration(string $name, string $sessionName): string
+    {
+        return $this->limitNarration('Form sell: '.$name.' — '.$sessionName);
+    }
+
+    private function limitNarration(string $narration): string
+    {
+        return mb_strlen($narration) > 400 ? mb_substr($narration, 0, 400) : $narration;
     }
 }

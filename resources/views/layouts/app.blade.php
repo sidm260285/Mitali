@@ -70,6 +70,14 @@
             position: relative;
         }
 
+        .admission-row-alert > td {
+            background-color: #f8d7da;
+        }
+
+        .table-hover > tbody > tr.admission-row-alert:hover > td {
+            background-color: #f1c2c7;
+        }
+
         .main-nav .nav-link.active::after {
             content: '';
             position: absolute;
@@ -306,8 +314,9 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {{ request()->routeIs('admin.sessions.*') ? 'active' : '' }}"
-                                   href="{{ route('admin.sessions.index') }}">Session Master</a>
+                                   href="{{ route('admin.sessions.index') }}">Session</a>
                             </li>
+                            @include('partials.rfid-card-nav')
                             <li class="nav-item">
                                 <a class="nav-link {{ request()->routeIs('admin.trainers.*') ? 'active' : '' }}"
                                    href="{{ route('admin.trainers.index') }}">Trainer</a>
@@ -324,6 +333,7 @@
                             @include('partials.cash-flow-nav')
                             @include('partials.bank-flow-nav')
                             @include('partials.admission-nav')
+                            @include('partials.rfid-card-nav')
                         @endif
                     </ul>
 

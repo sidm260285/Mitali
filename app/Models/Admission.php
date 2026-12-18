@@ -50,7 +50,7 @@ class Admission extends Model
         'address',
         'police_station',
         'pin_code',
-        'rfid_code',
+        'rfid_card_id',
         'is_wildcard',
         'amount',
         'payment_mode',
@@ -149,6 +149,11 @@ class Admission extends Model
         return $this->hasMany(AdmissionDocument::class);
     }
 
+    public function rfidCard(): BelongsTo
+    {
+        return $this->belongsTo(RfidCard::class);
+    }
+
     public function admittedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'admitted_by');
@@ -176,6 +181,15 @@ class Admission extends Model
     public function isBlocked(): bool
     {
         return $this->status === self::STATUS_BLOCKED;
+    }
+
+    public function listRowClass(): string
+    {
+        if (! $this->rfid_card_id || ! $this->is_document_complete) {
+            return 'admission-row-alert';
+        }
+
+        return '';
     }
 
     public function hasAttendance(): bool

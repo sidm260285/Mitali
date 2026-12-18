@@ -35,8 +35,9 @@ class StoreAdmissionRequest extends FormRequest
             'address' => ['required', 'string', 'max:1000'],
             'police_station' => ['required', 'string', 'max:255'],
             'pin_code' => ['required', 'string', 'max:10'],
-            'rfid_code' => ['required', 'string', 'max:100', Rule::unique('admissions')->where('session_id', $this->input('session_id'))],
+            'rfid_card_id' => ['required', 'integer', 'exists:rfid_cards,id'],
             'is_extended_membership' => ['required', 'boolean'],
+            'including_form' => ['nullable', 'boolean'],
 
             'payment_mode' => ['required', Rule::in([CashTransaction::MODE_CASH, CashTransaction::MODE_BANK])],
             'bank_id' => ['required_if:payment_mode,bank', 'nullable', 'integer', 'exists:users,id'],
@@ -52,9 +53,11 @@ class StoreAdmissionRequest extends FormRequest
             'physically_disabled.boolean' => 'Please select whether the member is physically disabled.',
             'mobile_no.digits' => 'Mobile number must be exactly 10 digits.',
             'emergency_contact_no.digits' => 'Emergency contact number must be exactly 10 digits.',
-            'rfid_code.unique' => 'This RFID code is already assigned to another member in this session.',
+            'rfid_card_id.required' => 'Tap a free card before submitting the admission.',
+            'rfid_card_id.exists' => 'Tap a registered card.',
             'is_extended_membership.required' => 'Please select whether this is an extended session.',
             'is_extended_membership.boolean' => 'Please select whether this is an extended session.',
+            'including_form.boolean' => 'Including form must be yes or no.',
             'bank_id.required_if' => 'Please select a bank for bank payment mode.',
             'transaction_id.required_if' => 'Reference transaction ID is required for bank payment mode.',
         ];

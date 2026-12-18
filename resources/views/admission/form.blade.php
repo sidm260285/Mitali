@@ -139,10 +139,12 @@
                         @error('session_membership_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-6">
-                        <label for="rfid_code" class="form-label">RFID Code <span class="text-danger">*</span></label>
-                        <input type="text" name="rfid_code" id="rfid_code" class="form-control @error('rfid_code') is-invalid @enderror"
-                               value="{{ old('rfid_code') }}" required>
-                        @error('rfid_code')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        @php $selectedCard = old('rfid_card_id') ? \App\Models\RfidCard::query()->find(old('rfid_card_id')) : null; @endphp
+                        <label for="rfid_card_number" class="form-label">RFID Card <span class="text-danger">*</span></label>
+                        <input type="text" id="rfid_card_number" class="form-control @error('rfid_card_id') is-invalid @enderror"
+                               value="{{ $selectedCard?->card_number }}" placeholder="Click to tap a card" readonly>
+                        <input type="hidden" name="rfid_card_id" id="rfid_card_id" value="{{ old('rfid_card_id') }}">
+                        @error('rfid_card_id')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                     </div>
                     <div class="col-md-4">
                         <label for="is_extended_membership" class="form-label">Extended Session <span class="text-danger">*</span></label>
@@ -172,6 +174,13 @@
                     <div class="col-md-4">
                         <label for="amount_display" class="form-label">Total Amount (₹)</label>
                         <input type="text" id="amount_display" class="form-control" readonly value="0.00">
+                        <div class="form-check mt-2">
+                            <input type="checkbox" name="including_form" id="including_form" value="1"
+                                   class="form-check-input @error('including_form') is-invalid @enderror"
+                                   @checked(old('including_form'))>
+                            <label class="form-check-label" for="including_form">Including form</label>
+                            @error('including_form')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
                         <div id="feeBreakdown" class="small text-muted mt-2" hidden>
                             <div>Membership (<span id="bdMembershipName"></span>): ₹<span id="bdMembershipAmount"></span></div>
                             <div>Age Fee (<span id="bdAgeLabel"></span>): ₹<span id="bdAgeFee"></span></div>
@@ -207,6 +216,22 @@
             </div>
         </div>
 
+        <div class="modal fade" id="rfidTapModal" tabindex="-1" aria-labelledby="rfidTapTitle" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="rfidTapTitle">Tap a card</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2">Tap a free card on the reader.</p>
+                        <input type="text" id="rfid_capture" class="form-control" autocomplete="off" placeholder="Waiting for a card">
+                        <div id="rfid_capture_error" class="text-danger small mt-2"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="form-actions">
             <button type="submit" class="btn btn-form btn-form-primary">
                 <i class="bi bi-check-lg"></i> Submit Admission
@@ -226,6 +251,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const dobInput = document.getElementById('date_of_birth');
     const amountDisplay = document.getElementById('amount_display');
     const extendedSelect = document.getElementById('is_extended_membership');
+    const includingForm = document.getElementById('including_form');
     const startDateInput = document.getElementById('session_start_date');
     const endDateInput = document.getElementById('session_end_date');
     const feeBreakdown = document.getElementById('feeBreakdown');
@@ -377,6 +403,7 @@ document.addEventListener('DOMContentLoaded', function () {
             session_membership_id: membershipSelect.value,
             date_of_birth: dobInput.value,
             is_extended_membership: extendedSelect.value,
+            including_form: includingForm.checked ? '1' : '0',
         });
 
         fetch(feeUrl + '?' + params.toString())
@@ -423,6 +450,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     dobInput.addEventListener('change', recalculateAmount);
     extendedSelect.addEventListener('change', recalculateAmount);
+    includingForm.addEventListener('change', recalculateAmount);
 
     batchContainer.addEventListener('change', function (e) {
         if (e.target.classList.contains('batch-check')) {
@@ -448,6 +476,65 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     loadSessionData();
+
+    const rfidField = document.getElementById('rfid_card_number');
+    const rfidId = document.getElementById('rfid_card_id');
+    const rfidCapture = document.getElementById('rfid_capture');
+    const rfidError = document.getElementById('rfid_capture_error');
+    const rfidModalEl = document.getElementById('rfidTapModal');
+    const lookupUrl = @json(route((auth()->user()->isAdmin() ? 'admin' : 'executive').'.admission.rfid-lookup'));
+
+    if (rfidField && rfidModalEl && window.bootstrap) {
+        const rfidModal = new bootstrap.Modal(rfidModalEl);
+
+        rfidField.addEventListener('click', function () {
+            rfidError.textContent = '';
+            rfidCapture.value = '';
+            rfidModal.show();
+        });
+
+        rfidModalEl.addEventListener('shown.bs.modal', function () {
+            rfidCapture.focus();
+        });
+
+        rfidCapture.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter') {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopPropagation();
+
+            const number = rfidCapture.value.trim();
+            rfidCapture.value = '';
+
+            if (number === '') {
+                rfidError.textContent = 'Tap a card.';
+                return;
+            }
+
+            fetch(lookupUrl + '?card_number=' + encodeURIComponent(number), {
+                headers: { 'Accept': 'application/json' },
+            })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data.error) {
+                        rfidError.textContent = data.error;
+                        rfidCapture.focus();
+                        return;
+                    }
+
+                    rfidId.value = data.id;
+                    rfidField.value = data.card_number;
+                    rfidError.textContent = '';
+                    rfidModal.hide();
+                })
+                .catch(function () {
+                    rfidError.textContent = 'Could not check this card. Try again.';
+                    rfidCapture.focus();
+                });
+        });
+    }
 });
 </script>
 @endpush
