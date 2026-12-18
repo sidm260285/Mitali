@@ -154,6 +154,11 @@ class Admission extends Model
         return $this->belongsTo(RfidCard::class);
     }
 
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(Attendance::class);
+    }
+
     public function admittedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'admitted_by');

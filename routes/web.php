@@ -14,6 +14,7 @@ use App\Http\Controllers\Admission\AdmissionController;
 use App\Http\Controllers\Admission\AdmissionDocumentController;
 use App\Http\Controllers\Admission\FormSellController;
 use App\Http\Controllers\Admission\RfidCardController;
+use App\Http\Controllers\Attendance\AttendanceController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Bank\DashboardController as BankDashboardController;
 use App\Http\Controllers\BankFlow\BankFlowController;
@@ -194,6 +195,9 @@ Route::prefix('admin')
             Route::get('/{admission}/documents/{document}', [AdmissionDocumentController::class, 'show'])->name('documents.show');
             Route::delete('/{admission}/documents/{document}', [AdmissionDocumentController::class, 'destroy'])->name('documents.destroy');
         });
+
+        Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
+        Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
     });
 
 Route::prefix('executive')
@@ -263,6 +267,9 @@ Route::prefix('executive')
             Route::get('/{admission}/documents/{document}', [AdmissionDocumentController::class, 'show'])->name('documents.show');
             Route::delete('/{admission}/documents/{document}', [AdmissionDocumentController::class, 'destroy'])->name('documents.destroy');
         });
+
+        Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
+        Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
     });
 
 Route::prefix('bank')

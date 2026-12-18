@@ -5,7 +5,7 @@ namespace Tests\Unit;
 use App\Services\SessionAgeValidator;
 use App\Services\SessionBatchValidator;
 use App\Services\SessionMembershipValidator;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class SessionValidatorsTest extends TestCase
 {
@@ -50,8 +50,42 @@ class SessionValidatorsTest extends TestCase
         $validator = new SessionBatchValidator;
 
         $this->assertNull($validator->validate([
-            ['start_time' => '05:20:00', 'end_time' => '06:00:00'],
-            ['start_time' => '06:00:00', 'end_time' => '07:00:00'],
+            ['start_time' => '05:20:00', 'end_time' => '06:00:00', 'buffer_time' => 0],
+            ['start_time' => '06:00:00', 'end_time' => '07:00:00', 'buffer_time' => 0],
+        ]));
+    }
+
+    public function test_batch_validator_rejects_short_batches(): void
+    {
+        $validator = new SessionBatchValidator;
+
+        $error = $validator->validate([
+            ['start_time' => '07:00:00', 'end_time' => '07:05:00', 'buffer_time' => 10],
+        ]);
+
+        $this->assertStringContainsString('batch duration must be at least 10 minutes', $error);
+    }
+
+    public function test_batch_validator_rejects_touching_attendance_windows(): void
+    {
+        $validator = new SessionBatchValidator;
+
+        $error = $validator->validate([
+            ['start_time' => '07:00:00', 'end_time' => '07:40:00', 'buffer_time' => 10],
+            ['start_time' => '07:45:00', 'end_time' => '08:25:00', 'buffer_time' => 15],
+        ]);
+
+        $this->assertStringContainsString('attendance window', $error);
+        $this->assertStringContainsString('overlaps', $error);
+    }
+
+    public function test_batch_validator_allows_gapped_attendance_windows(): void
+    {
+        $validator = new SessionBatchValidator;
+
+        $this->assertNull($validator->validate([
+            ['start_time' => '07:00:00', 'end_time' => '07:40:00', 'buffer_time' => 10],
+            ['start_time' => '07:51:00', 'end_time' => '08:31:00', 'buffer_time' => 10],
         ]));
     }
 

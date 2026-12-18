@@ -103,6 +103,45 @@ class AdminSessionTest extends TestCase
         ]);
     }
 
+    public function test_session_creation_rejects_overlapping_attendance_windows(): void
+    {
+        $payload = SessionTestData::validPayload([
+            'batches' => [
+                [
+                    'start_hour' => 7, 'start_minute' => 0, 'start_period' => 'AM',
+                    'end_hour' => 7, 'end_minute' => 40, 'end_period' => 'AM',
+                    'buffer_time' => 10, 'max_size' => 30,
+                ],
+                [
+                    'start_hour' => 7, 'start_minute' => 45, 'start_period' => 'AM',
+                    'end_hour' => 8, 'end_minute' => 25, 'end_period' => 'AM',
+                    'buffer_time' => 15, 'max_size' => 30,
+                ],
+            ],
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.sessions.store'), $payload)
+            ->assertSessionHasErrors('batches');
+    }
+
+    public function test_session_creation_rejects_short_batches(): void
+    {
+        $payload = SessionTestData::validPayload([
+            'batches' => [
+                [
+                    'start_hour' => 7, 'start_minute' => 0, 'start_period' => 'AM',
+                    'end_hour' => 7, 'end_minute' => 5, 'end_period' => 'AM',
+                    'buffer_time' => 10, 'max_size' => 30,
+                ],
+            ],
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.sessions.store'), $payload)
+            ->assertSessionHasErrors('batches');
+    }
+
     public function test_session_creation_rejects_duplicate_membership_slots(): void
     {
         $payload = SessionTestData::validPayload([
