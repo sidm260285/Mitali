@@ -81,6 +81,7 @@ return [
         'end_cutoff_minutes' => 10,
         'fail_wait_seconds' => 5,
         'success_wait_seconds' => 2,
+        'api_token' => '647357034933',
     ],
 
     /*

@@ -75,7 +75,20 @@ class AdmissionController extends Controller
 
     public function show(Admission $admission): View
     {
-        $admission->load(['session', 'membership', 'sessionAge', 'slots.batch', 'documents', 'cashTransaction.user', 'admittedByUser', 'feeBreakdown', 'rfidCard']);
+        $admission->load([
+            'session',
+            'membership',
+            'sessionAge',
+            'slots.batch',
+            'documents',
+            'cashTransaction.user',
+            'admittedByUser',
+            'feeBreakdown',
+            'rfidCard',
+            'attendances' => fn ($query) => $query
+                ->orderByDesc('attendance_date')
+                ->orderByDesc('attendance_time'),
+        ]);
 
         return view('admission.show', compact('admission'));
     }

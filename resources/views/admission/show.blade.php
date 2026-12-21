@@ -23,7 +23,7 @@
 <div class="row g-4">
     {{-- Personal Details --}}
     <div class="col-md-6">
-        <div class="card shadow-sm border-0">
+        <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white"><h6 class="mb-0">Personal Details</h6></div>
             <div class="card-body">
                 <table class="table table-sm table-borderless mb-0">
@@ -40,6 +40,23 @@
                     <tr><th class="text-muted">Police Station</th><td>{{ $admission->police_station }}</td></tr>
                     <tr><th class="text-muted">Pin Code</th><td>{{ $admission->pin_code }}</td></tr>
                 </table>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white"><h6 class="mb-0">Attendance</h6></div>
+            <div class="card-body">
+                @if($admission->attendances->isEmpty())
+                    <p class="text-muted mb-0">No attendance recorded.</p>
+                @else
+                    <table class="table table-sm table-borderless mb-0">
+                        @foreach($admission->attendances as $attendance)
+                            <tr>
+                                <td>{{ $attendance->attendance_date->format('d M Y') }}, {{ \App\Support\TimeHelper::format12Hour((string) $attendance->attendance_time) }}</td>
+                            </tr>
+                        @endforeach
+                    </table>
+                @endif
             </div>
         </div>
     </div>
