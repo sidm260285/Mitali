@@ -311,6 +311,7 @@
                             @include('partials.salary-payment-nav')
                             @include('partials.admission-nav')
                             @include('partials.attendance-nav')
+                            @include('partials.report-nav')
                         @elseif(auth()->user()->isExecutive())
                             @include('partials.cash-flow-nav')
                             @include('partials.bank-flow-nav')

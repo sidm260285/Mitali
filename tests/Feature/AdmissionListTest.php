@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AccountHead;
 use App\Models\Admission;
 use App\Models\AdmissionSlot;
+use App\Models\Attendance;
 use App\Models\CashTransaction;
 use App\Models\FeeBreakdown;
 use App\Models\RfidCard;
@@ -144,7 +145,59 @@ class AdmissionListTest extends TestCase
             ->assertSee('Age Fee (1–150 years)')
             ->assertSee('Form Fee')
             ->assertDontSee('Extended Fee')
-            ->assertDontSee('Ref Transaction ID');
+            ->assertDontSee('Ref Transaction ID')
+            ->assertSee('Attendance')
+            ->assertSee('No attendance recorded.');
+    }
+
+    public function test_admin_sees_admission_attendance_newest_first(): void
+    {
+        $this->recordAttendance($this->admission, '2026-01-16', '07:05:00');
+        $this->recordAttendance($this->admission, '2026-01-18', '18:12:00');
+        $this->recordAttendance($this->admission, '2026-01-17', '07:20:00');
+
+        $other = Admission::create($this->admissionAttributes([
+            'full_name' => 'Other Member',
+            'mobile_no' => '9876543299',
+        ]));
+        $this->recordAttendance($other, '2026-01-19', '07:01:00');
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.admission.show', $this->admission))
+            ->assertOk()
+            ->assertSee('Attendance')
+            ->assertDontSee('No attendance recorded.')
+            ->assertSeeInOrder([
+                '18 Jan 2026, 6:12 PM',
+                '17 Jan 2026, 7:20 AM',
+                '16 Jan 2026, 7:05 AM',
+            ])
+            ->assertDontSee('19 Jan 2026, 7:01 AM');
+    }
+
+    public function test_executive_sees_admission_attendance_newest_first(): void
+    {
+        $this->recordAttendance($this->admission, '2026-01-16', '07:05:00');
+        $this->recordAttendance($this->admission, '2026-01-18', '18:12:00');
+
+        $this->actingAs($this->executive)
+            ->get(route('executive.admission.show', $this->admission))
+            ->assertOk()
+            ->assertSee('Attendance')
+            ->assertDontSee('No attendance recorded.')
+            ->assertSeeInOrder([
+                '18 Jan 2026, 6:12 PM',
+                '16 Jan 2026, 7:05 AM',
+            ]);
+    }
+
+    public function test_executive_sees_empty_attendance_on_admission_detail(): void
+    {
+        $this->actingAs($this->executive)
+            ->get(route('executive.admission.show', $this->admission))
+            ->assertOk()
+            ->assertSee('Attendance')
+            ->assertSee('No attendance recorded.');
     }
 
     public function test_admission_list_does_not_show_physically_disabled(): void
@@ -587,6 +640,20 @@ class AdmissionListTest extends TestCase
             'session_membership_id' => $this->admission->session_membership_id,
             'batch_ids' => [$this->batch->id],
         ], $overrides);
+    }
+
+    private function recordAttendance(Admission $admission, string $date, string $time): Attendance
+    {
+        return Attendance::query()->create([
+            'admission_id' => $admission->id,
+            'session_id' => $admission->session_id,
+            'rfid_card_id' => $admission->rfid_card_id,
+            'session_batch_id' => $this->batch->id,
+            'attendance_date' => $date,
+            'attendance_time' => $time,
+            'recorded_by' => $this->admin->id,
+            'source' => Attendance::SOURCE_BROWSER,
+        ]);
     }
 
     private function attachCard(Admission $admission, string $cardNumber): RfidCard

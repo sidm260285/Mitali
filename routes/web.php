@@ -2,11 +2,13 @@
 
 use App\Http\Controllers\Admin\AccountHeadController;
 use App\Http\Controllers\Admin\BankController;
+use App\Http\Controllers\Admin\BusinessReportController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\ExecutiveController;
 use App\Http\Controllers\Admin\PasswordController as AdminPasswordController;
 use App\Http\Controllers\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Admin\SessionController;
+use App\Http\Controllers\Admin\SessionReportController;
 use App\Http\Controllers\Admin\TrainerController;
 use App\Http\Controllers\Admin\TrainerDocumentController;
 use App\Http\Controllers\Admission\AdmissionCardController;
@@ -198,6 +200,9 @@ Route::prefix('admin')
 
         Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
         Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+
+        Route::get('/report/business', [BusinessReportController::class, 'index'])->name('report.business');
+        Route::get('/report/session', [SessionReportController::class, 'index'])->name('report.session');
     });
 
 Route::prefix('executive')
