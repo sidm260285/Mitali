@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\CashTransaction;
 use Illuminate\Foundation\Http\FormRequest;
 
 abstract class CashFlowEntryRequest extends FormRequest
@@ -14,7 +15,7 @@ abstract class CashFlowEntryRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
+            'amount' => CashTransaction::amountRules(),
             'narration' => ['nullable', 'string', 'max:400'],
         ];
 
@@ -23,6 +24,13 @@ abstract class CashFlowEntryRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    public function messages(): array
+    {
+        return [
+            'amount.max' => 'Amount is too large.',
+        ];
     }
 
     protected function passedValidation(): void

@@ -32,7 +32,6 @@ class CashTransactionService
     public function recordBankOutflow(User $bank, int $accountHeadId, float $amount, string $transactionDate, string $transactionId, ?string $narration, int $entryBy): CashTransaction
     {
         $head = $this->resolveUserHead($accountHeadId, AccountHead::TYPE_DEBIT);
-        $this->assertSufficientBalance($bank, $amount);
 
         return $this->insertSingle(
             user: $bank,
@@ -65,7 +64,6 @@ class CashTransactionService
     public function recordOutflow(User $user, int $accountHeadId, float $amount, string $transactionDate, ?string $narration): CashTransaction
     {
         $head = $this->resolveUserHead($accountHeadId, AccountHead::TYPE_DEBIT);
-        $this->assertSufficientBalance($user, $amount);
 
         return $this->insertSingle(
             user: $user,
@@ -81,7 +79,6 @@ class CashTransactionService
     public function transferAdminToExecutive(User $admin, User $executive, float $amount, string $transactionDate, ?string $narration): void
     {
         $this->assertActiveExecutive($executive);
-        $this->assertSufficientBalance($admin, $amount);
 
         $this->insertPair(
             debitUser: $admin,
@@ -107,8 +104,6 @@ class CashTransactionService
             ]);
         }
 
-        $this->assertSufficientBalance($sender, $amount);
-
         $head = AccountHead::findSystem(AccountHead::SYSTEM_EXECUTIVE_TO_EXECUTIVE);
 
         $this->insertPair(
@@ -126,8 +121,6 @@ class CashTransactionService
 
     public function transferBankToBank(User $fromBank, User $toBank, float $amount, string $transactionDate, string $transactionId, ?string $narration, int $entryBy): void
     {
-        $this->assertSufficientBalance($fromBank, $amount);
-
         $head = AccountHead::findSystem(AccountHead::SYSTEM_BANK_TO_BANK);
 
         $this->insertPair(
@@ -143,14 +136,12 @@ class CashTransactionService
             debitEntryBy: $entryBy,
             creditEntryBy: $entryBy,
             debitTransactionId: $transactionId,
-            creditTransactionId: 'Ref-' . $transactionId,
+            creditTransactionId: 'Ref-'.$transactionId,
         );
     }
 
     public function transferBankToCash(User $bank, User $doer, float $amount, string $transactionDate, string $transactionId, ?string $narration, int $entryBy): void
     {
-        $this->assertSufficientBalance($bank, $amount);
-
         $debitHead = $doer->isAdmin()
             ? AccountHead::findSystem(AccountHead::SYSTEM_BANK_TO_ADMIN)
             : AccountHead::findSystem(AccountHead::SYSTEM_BANK_TO_EXECUTIVE);
@@ -182,8 +173,6 @@ class CashTransactionService
             ]);
         }
 
-        $this->assertSufficientBalance($executive, $amount);
-
         $this->insertPair(
             debitUser: $executive,
             debitHead: AccountHead::findSystem(AccountHead::SYSTEM_EXECUTIVE_TO_ADMIN),
@@ -199,8 +188,6 @@ class CashTransactionService
 
     public function transferCashToBank(User $doer, User $bank, float $amount, string $transactionDate, ?string $narration, int $entryBy): void
     {
-        $this->assertSufficientBalance($doer, $amount);
-
         $debitHead = $doer->isAdmin()
             ? AccountHead::findSystem(AccountHead::SYSTEM_ADMIN_TO_BANK)
             : AccountHead::findSystem(AccountHead::SYSTEM_EXECUTIVE_TO_BANK);
@@ -264,10 +251,8 @@ class CashTransactionService
             if (! $bank) {
                 throw ValidationException::withMessages(['bank_id' => 'Bank is required for bank mode.']);
             }
-            $this->assertSufficientBalance($bank, $amount);
             $debitUser = $bank;
         } else {
-            $this->assertSufficientBalance($doer, $amount);
             $debitUser = $doer;
         }
 
@@ -304,6 +289,16 @@ class CashTransactionService
         ?int $salaryYear = null,
     ): CashTransaction {
         return DB::transaction(function () use ($user, $head, $type, $mode, $amount, $transactionDate, $narration, $transactionId, $entryBy, $salaryType, $toSalaryId, $salaryMonth, $salaryYear) {
+            $lockedUser = $this->lockUsers([$user->id])[$user->id];
+
+            if ($type === CashTransaction::TYPE_DEBIT) {
+                $this->assertSufficientBalance($lockedUser, $amount);
+            }
+
+            if ($salaryType !== null && $salaryMonth !== null && $salaryYear !== null) {
+                $this->assertSalaryRemaining($salaryType, $toSalaryId, $salaryMonth, $salaryYear, $amount);
+            }
+
             $transaction = CashTransaction::create([
                 'user_id' => $user->id,
                 'account_head_id' => $head->id,
@@ -340,6 +335,9 @@ class CashTransactionService
         ?string $creditTransactionId = null,
     ): void {
         DB::transaction(function () use ($debitUser, $debitHead, $creditUser, $creditHead, $debitMode, $creditMode, $amount, $transactionDate, $narration, $debitEntryBy, $creditEntryBy, $debitTransactionId, $creditTransactionId) {
+            $lockedUsers = $this->lockUsers([$debitUser->id, $creditUser->id]);
+            $this->assertSufficientBalance($lockedUsers[$debitUser->id], $amount);
+
             $groupId = (string) Str::uuid();
 
             CashTransaction::create([
@@ -383,13 +381,53 @@ class CashTransactionService
         return $head;
     }
 
+    /**
+     * @param  list<int>  $userIds
+     * @return array<int, User>
+     */
+    private function lockUsers(array $userIds): array
+    {
+        $userIds = array_values(array_unique(array_map('intval', $userIds)));
+        sort($userIds);
+
+        return User::query()
+            ->whereIn('id', $userIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id')
+            ->all();
+    }
+
     private function assertSufficientBalance(User $user, float $amount): void
     {
-        $user->refresh();
-
         if ((float) $user->balance < $amount) {
             throw ValidationException::withMessages([
                 'amount' => 'Amount exceeds available balance of '.number_format((float) $user->balance, 2).'.',
+            ]);
+        }
+    }
+
+    private function assertSalaryRemaining(string $payeeType, int $payeeId, int $salaryMonth, int $salaryYear, float $amount): void
+    {
+        if ($payeeType === CashTransaction::SALARY_TYPE_EXECUTIVE) {
+            $monthlySalary = (float) User::executives()->whereKey($payeeId)->value('monthly_salary');
+        } else {
+            $monthlySalary = (float) Trainer::query()->whereKey($payeeId)->value('monthly_salary');
+        }
+
+        $alreadyPaid = CashTransaction::salaryPaidAmount($payeeType, $payeeId, $salaryMonth, $salaryYear);
+        $remaining = $monthlySalary - $alreadyPaid;
+
+        if ($amount > $remaining) {
+            throw ValidationException::withMessages([
+                'amount' => sprintf(
+                    'Payment of %s exceeds remaining salary of %s (total: %s, already paid: %s).',
+                    number_format($amount, 2),
+                    number_format($remaining, 2),
+                    number_format($monthlySalary, 2),
+                    number_format($alreadyPaid, 2),
+                ),
             ]);
         }
     }
