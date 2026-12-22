@@ -154,18 +154,28 @@ class ConcurrentOverdraftTest extends TestCase
      */
     private function childProcessEnv(): array
     {
-        return [
+        $env = [];
+
+        foreach (getenv() ?: [] as $key => $value) {
+            if (is_string($key) && is_string($value)) {
+                $env[$key] = $value;
+            }
+        }
+
+        $connection = config('database.connections.'.config('database.default'));
+
+        return array_merge($env, [
             'APP_ENV' => 'testing',
-            'APP_KEY' => (string) env('APP_KEY'),
-            'DB_CONNECTION' => 'mysql',
-            'DB_HOST' => '127.0.0.1',
-            'DB_PORT' => '8889',
-            'DB_DATABASE' => 'mitali_testing',
-            'DB_USERNAME' => 'root',
-            'DB_PASSWORD' => 'root',
+            'APP_KEY' => (string) config('app.key'),
+            'DB_CONNECTION' => (string) config('database.default'),
+            'DB_HOST' => (string) ($connection['host'] ?? '127.0.0.1'),
+            'DB_PORT' => (string) ($connection['port'] ?? '3306'),
+            'DB_DATABASE' => (string) ($connection['database'] ?? ''),
+            'DB_USERNAME' => (string) ($connection['username'] ?? ''),
+            'DB_PASSWORD' => (string) ($connection['password'] ?? ''),
             'CACHE_STORE' => 'array',
             'SESSION_DRIVER' => 'array',
             'QUEUE_CONNECTION' => 'sync',
-        ];
+        ]);
     }
 }
