@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MoneyHelper;
 use Database\Factories\CashTransactionFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,6 +25,16 @@ class CashTransaction extends Model
     public const SALARY_TYPE_EXECUTIVE = 'executive';
 
     public const SALARY_TYPE_TRAINER = 'trainer';
+
+    public const MAX_AMOUNT = '9999999999999.99';
+
+    /**
+     * @return list<string>
+     */
+    public static function amountRules(string $minimumRule = 'gt:0'): array
+    {
+        return ['required', 'numeric', 'decimal:0,2', $minimumRule, 'max:'.self::MAX_AMOUNT];
+    }
 
     protected $fillable = [
         'user_id',
@@ -95,8 +106,8 @@ class CashTransaction extends Model
             'salary_for' => ucfirst($this->salary_type),
             'paid_to' => $payeeName,
             'salary_period' => ($months[$this->salary_month] ?? '—').' '.$this->salary_year,
-            'monthly_salary' => \App\Support\MoneyHelper::format($monthlySalary),
-            'total_paid' => \App\Support\MoneyHelper::format($totalPaid),
+            'monthly_salary' => MoneyHelper::format($monthlySalary),
+            'total_paid' => MoneyHelper::format($totalPaid),
         ];
     }
 

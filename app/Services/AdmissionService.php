@@ -516,6 +516,7 @@ class AdmissionService
 
         if ($mode === CashTransaction::MODE_BANK) {
             $bank = User::banks()->findOrFail($data['bank_id']);
+            User::query()->whereKey($bank->id)->lockForUpdate()->firstOrFail();
 
             try {
                 return CashTransaction::create([
@@ -535,6 +536,8 @@ class AdmissionService
                 ]);
             }
         }
+
+        User::query()->whereKey($doer->id)->lockForUpdate()->firstOrFail();
 
         return CashTransaction::create([
             'user_id' => $doer->id,

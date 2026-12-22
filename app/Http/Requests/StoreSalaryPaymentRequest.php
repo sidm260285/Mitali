@@ -20,7 +20,7 @@ class StoreSalaryPaymentRequest extends FormRequest
             'payee_id' => ['required', 'integer', 'min:1'],
             'salary_month' => ['required', 'integer', 'min:1', 'max:12'],
             'salary_year' => ['required', 'integer', 'min:2020', 'max:2099'],
-            'amount' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
+            'amount' => CashTransaction::amountRules('min:0.01'),
             'mode' => ['required', Rule::in([CashTransaction::MODE_CASH, CashTransaction::MODE_BANK])],
             'bank_id' => ['required_if:mode,bank', 'nullable', 'integer'],
             'transaction_id' => [
@@ -33,6 +33,13 @@ class StoreSalaryPaymentRequest extends FormRequest
                     : null,
             ],
             'narration' => ['nullable', 'string', 'max:400'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'amount.max' => 'Amount is too large.',
         ];
     }
 
