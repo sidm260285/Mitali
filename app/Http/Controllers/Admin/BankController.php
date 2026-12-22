@@ -9,6 +9,7 @@ use App\Models\CashTransaction;
 use App\Models\User;
 use App\Support\CashTransactionListQuery;
 use App\Support\PasswordGenerator;
+use App\Support\UserSessionInvalidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -90,7 +91,7 @@ class BankController extends Controller
     {
         $this->ensureBank($bank);
 
-        $bank->update(['is_active' => false]);
+        UserSessionInvalidator::deactivate($bank);
 
         return redirect()->route('admin.banks.index')
             ->with('success', 'Bank deactivated successfully.');

@@ -11,6 +11,7 @@
         <div class="card-body">
             <form method="POST" action="{{ route('executive.cash-flow.transfer-to-admin.store') }}">
                 @csrf
+                @include('partials.form-token')
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="admin_name" class="form-label">Admin</label>

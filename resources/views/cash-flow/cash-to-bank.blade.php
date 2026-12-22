@@ -13,6 +13,7 @@
         <div class="card-body">
             <form method="POST" action="{{ $isAdmin ? route('admin.cash-flow.cash-to-bank.store') : route('executive.cash-flow.cash-to-bank.store') }}">
                 @csrf
+                @include('partials.form-token')
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">

@@ -361,6 +361,30 @@
     </main>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('submit', function (event) {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement) || !form.querySelector('[name="_form_token"]')) {
+                return;
+            }
+
+            if (form.getAttribute('data-submitting') === '1') {
+                event.preventDefault();
+                return;
+            }
+
+            setTimeout(function () {
+                if (event.defaultPrevented) {
+                    return;
+                }
+
+                form.setAttribute('data-submitting', '1');
+                form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function (button) {
+                    button.disabled = true;
+                });
+            }, 0);
+        });
+    </script>
     @stack('scripts')
 </body>
 </html>

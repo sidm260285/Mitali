@@ -13,8 +13,10 @@ use App\Models\SessionAge;
 use App\Models\SessionBatch;
 use App\Models\SessionMembership;
 use App\Models\User;
+use App\Support\BankReference;
 use App\Support\TimeHelper;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -515,17 +517,23 @@ class AdmissionService
         if ($mode === CashTransaction::MODE_BANK) {
             $bank = User::banks()->findOrFail($data['bank_id']);
 
-            return CashTransaction::create([
-                'user_id' => $bank->id,
-                'account_head_id' => $head->id,
-                'type' => CashTransaction::TYPE_CREDIT,
-                'mode' => CashTransaction::MODE_BANK,
-                'amount' => $amount,
-                'transaction_date' => now()->toDateString(),
-                'narration' => $narration,
-                'transaction_id' => $data['transaction_id'],
-                'entry_by' => $doer->id,
-            ]);
+            try {
+                return CashTransaction::create([
+                    'user_id' => $bank->id,
+                    'account_head_id' => $head->id,
+                    'type' => CashTransaction::TYPE_CREDIT,
+                    'mode' => CashTransaction::MODE_BANK,
+                    'amount' => $amount,
+                    'transaction_date' => now()->toDateString(),
+                    'narration' => $narration,
+                    'transaction_id' => $data['transaction_id'],
+                    'entry_by' => $doer->id,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages([
+                    'transaction_id' => BankReference::uniqueMessage(),
+                ]);
+            }
         }
 
         return CashTransaction::create([

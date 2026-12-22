@@ -20,6 +20,7 @@
         <div class="modal-content">
             <form method="POST" action="{{ route($prefix.'.admission.upgrade', $admission) }}" id="upgradeForm">
                 @csrf
+                @include('partials.form-token')
                 <div class="modal-header">
                     <h5 class="modal-title" id="upgradeModalLabel">Upgrade Admission</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

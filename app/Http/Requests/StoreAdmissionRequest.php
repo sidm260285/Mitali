@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\Admission;
 use App\Models\CashTransaction;
+use App\Support\BankReference;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -41,7 +42,7 @@ class StoreAdmissionRequest extends FormRequest
 
             'payment_mode' => ['required', Rule::in([CashTransaction::MODE_CASH, CashTransaction::MODE_BANK])],
             'bank_id' => ['required_if:payment_mode,bank', 'nullable', 'integer', 'exists:users,id'],
-            'transaction_id' => ['required_if:payment_mode,bank', 'nullable', 'string', 'max:100'],
+            'transaction_id' => BankReference::rules($this->input('payment_mode'), $this->input('bank_id')),
         ];
     }
 
@@ -60,6 +61,7 @@ class StoreAdmissionRequest extends FormRequest
             'including_form.boolean' => 'Including form must be yes or no.',
             'bank_id.required_if' => 'Please select a bank for bank payment mode.',
             'transaction_id.required_if' => 'Reference transaction ID is required for bank payment mode.',
+            'transaction_id.unique' => BankReference::uniqueMessage(),
         ];
     }
 }

@@ -11,6 +11,7 @@
         <div class="card-body">
             <form method="POST" action="{{ route('admin.bank-flow.bank-to-bank.store') }}">
                 @csrf
+                @include('partials.form-token')
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">

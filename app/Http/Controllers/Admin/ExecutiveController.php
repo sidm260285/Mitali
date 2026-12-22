@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateExecutiveRequest;
 use App\Models\User;
 use App\Support\CashTransactionListQuery;
 use App\Support\PasswordGenerator;
+use App\Support\UserSessionInvalidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -85,7 +86,7 @@ class ExecutiveController extends Controller
     {
         $this->ensureExecutive($executive);
 
-        $executive->update(['is_active' => false]);
+        UserSessionInvalidator::deactivate($executive);
 
         return redirect()->route('admin.executives.index')
             ->with('success', 'Executive deactivated successfully.');
