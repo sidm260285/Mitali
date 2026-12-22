@@ -3,6 +3,7 @@
         <div class="modal-content">
             <form method="POST" action="{{ route('admin.salary-payment.store') }}" id="payForm">
                 @csrf
+                @include('partials.form-token')
                 <input type="hidden" name="payee_type" id="payeeType">
                 <input type="hidden" name="payee_id" id="payeeId">
                 <input type="hidden" name="salary_month" id="salaryMonth">

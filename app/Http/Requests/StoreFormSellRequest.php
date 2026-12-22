@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\CashTransaction;
 use App\Models\Session;
 use App\Models\User;
+use App\Support\BankReference;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -32,7 +33,7 @@ class StoreFormSellRequest extends FormRequest
                     ->where('role', User::ROLE_BANK)
                     ->where('is_active', true)),
             ],
-            'transaction_id' => ['required_if:payment_mode,bank', 'nullable', 'string', 'max:100'],
+            'transaction_id' => BankReference::rules($this->input('payment_mode'), $this->input('bank_id')),
         ];
     }
 
@@ -45,6 +46,7 @@ class StoreFormSellRequest extends FormRequest
             'bank_id.required_if' => 'Please select a bank for bank payment mode.',
             'bank_id.exists' => 'Please select an active bank.',
             'transaction_id.required_if' => 'Reference transaction ID is required for bank payment mode.',
+            'transaction_id.unique' => BankReference::uniqueMessage(),
         ];
     }
 

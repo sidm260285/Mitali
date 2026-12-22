@@ -10,6 +10,7 @@
 @else
     <form method="POST" action="{{ route((auth()->user()->isAdmin() ? 'admin' : 'executive') . '.admission.store') }}" id="admissionForm">
         @csrf
+        @include('partials.form-token')
 
         {{-- Session Selection --}}
         <div class="card shadow-sm border-0 mb-4">

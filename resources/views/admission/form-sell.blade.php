@@ -13,6 +13,7 @@
     @endphp
     <form method="POST" action="{{ route((auth()->user()->isAdmin() ? 'admin' : 'executive') . '.admission.form-sell.store') }}">
         @csrf
+        @include('partials.form-token')
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white"><h5 class="mb-0">Payment Details</h5></div>
             <div class="card-body">

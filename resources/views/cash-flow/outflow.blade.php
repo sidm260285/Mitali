@@ -11,6 +11,7 @@
         <div class="card-body">
             <form method="POST" action="{{ auth()->user()->isAdmin() ? route('admin.cash-flow.outflow.store') : route('executive.cash-flow.outflow.store') }}">
                 @csrf
+                @include('partials.form-token')
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="account_head_id" class="form-label">Accounts Head <span class="text-danger">*</span></label>

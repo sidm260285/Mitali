@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\CashTransaction;
+use App\Support\BankReference;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -26,7 +27,7 @@ class UpgradeAdmissionRequest extends FormRequest
             'batch_ids.*' => ['integer'],
             'payment_mode' => ['nullable', Rule::in([CashTransaction::MODE_CASH, CashTransaction::MODE_BANK])],
             'bank_id' => ['nullable', 'integer'],
-            'transaction_id' => ['nullable', 'string', 'max:100'],
+            'transaction_id' => BankReference::rules($this->input('payment_mode'), $this->input('bank_id'), false),
         ];
     }
 
@@ -35,6 +36,7 @@ class UpgradeAdmissionRequest extends FormRequest
         return [
             'is_extended_membership.required' => 'Please select whether this is an extended session.',
             'is_extended_membership.boolean' => 'Please select whether this is an extended session.',
+            'transaction_id.unique' => BankReference::uniqueMessage(),
         ];
     }
 }
